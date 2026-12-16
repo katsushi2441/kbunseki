@@ -547,8 +547,8 @@ function kb_page_data(): void
         $gc = $d['kind'] === 'gcms' && $named;
         $hassp = (bool)array_filter($peaks, fn($p) => (string)$p['spectrum'] !== '');
         $note = $d['kind'] === 'gcms' && !$named && str_starts_with((string)$d['format'], 'AIA') ? '<p class="mut">化合物名は入っていません（AIA には積分とライブラリ検索の結果が入らないため、TIC から山を拾った目安です）。GCMSsolution の ASCII 書き出しを入れると、検索結果の化合物名が付きます。</p>' : '';
-        echo '<div class="' . ($hassp ? 'grid2' : '') . '"><div class="card"><h2>ピーク（' . count($peaks) . '）</h2>' . $note . '<div class="scroll-x" style="max-height:640px;overflow-y:auto"><table id="pk"><tr><th class="n">#</th><th class="n">保持時間</th><th class="n">面積%</th><th>' . ($d['kind'] === 'gcms' ? '化合物名（候補）' : '成分名') . '</th>'
-           . ($hasconc ? '<th class="n">濃度</th>' : '') . ($d['kind'] === 'gcms' ? '<th class="n">SI</th><th class="n">基準ピーク</th>' : '<th class="n">面積</th><th>メモ</th>') . '</tr>';
+        echo '<div class="' . ($hassp ? 'grid2' : '') . '"><div class="card"><h2>ピーク（' . count($peaks) . '）</h2>' . $note . '<div class="scroll-x" style="max-height:640px;overflow-y:auto"><table id="pk"><tr><th class="n">#</th><th class="n">保持時間</th><th class="n">面積%</th>' . ($named ? '<th>' . ($d['kind'] === 'gcms' ? '化合物名（候補）' : '成分名') . '</th>' : '')
+           . ($hasconc ? '<th class="n">濃度</th>' : '') . ($d['kind'] === 'gcms' ? ($gc ? '<th class="n">SI</th>' : '') . '<th class="n">基準ピーク</th>' : '<th class="n">面積</th><th>メモ</th>') . '</tr>';
         foreach ($peaks as $i => $p) {
             echo '<tr class="pk" data-i="' . $i . '"><td class="n">' . (int)$p['no'] . '</td><td class="n">' . h($p['rt'] !== null ? sprintf('%.3f', $p['rt']) : '—') . '</td><td class="n">' . h(kb_fmt($p['area_pct'], 2)) . '</td>' . ($named ? '<td>' . h($p['name']) . ($p['ptype'] ? ' <span class="tag">定量</span>' : '')
                . ($p['cas'] ? '<br><span class="mut">CAS ' . h($p['cas']) . '</span>' : '') . ($d['kind'] === 'gcms' && $p['note'] ? '<br><span class="mut">' . h($p['note']) . '</span>' : '') . '</td>' : '')
