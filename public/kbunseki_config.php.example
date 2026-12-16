@@ -1,0 +1,14 @@
+<?php
+/** Kurage 分析データ台帳 の設定。このファイルを kbunseki_config.php という名前で、kbunseki.php と同じ場所に置く。 */
+define('KB_ORG_NAME', '株式会社サンプル 分析センター');   // 画面と報告書に出す会社・部署の名前
+define('KB_PASS', 'ここを長い合言葉に変える');           // 入る合言葉（空のままでは入れない）
+define('KB_MAX_MB', 64);                                // 1ファイルの上限（MB）。php.ini の upload_max_filesize・post_max_size も合わせる
+
+// 所見の下書きに使う AI（OpenAI 互換の chat/completions）。空なら AI のボタンは出ない（docs/02_ai_mcp.md）
+// 社内の Ollama なら 'http://ollama のサーバー:11434/v1/chat/completions'、モデルは 'gemma3:12b' など
+define('KB_AI_URL', '');
+define('KB_AI_KEY', '');
+define('KB_AI_MODEL', '');
+
+define('KB_API_TOKEN', '');                              // AI（MCP）の窓口の合言葉。空なら窓口は閉じている（docs/02_ai_mcp.md）
+// define('KB_STATUSES', array('受付', '測定中', '報告済'));   // 試料の状態の並び（先頭が登録したとき、2番目がデータを入れたとき）

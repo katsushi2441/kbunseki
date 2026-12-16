@@ -1,0 +1,9 @@
+Sample,test-01
+Acc. Voltage,15.0 kV
+
+Element,Line,mass%,atom%
+C,K,12.34,20.10
+O,K,40.00,48.88
+Si,K,30.11,20.97
+Fe,K,17.55,10.05
+Total,,100.00,100.00

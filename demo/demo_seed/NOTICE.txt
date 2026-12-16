@@ -1,0 +1,13 @@
+デモの見本のファイルの出どころとライセンス（Kurage 分析データ台帳のデモ用。製品の配布物には入れない）
+
+HP_MS.CDF, VARIAN1.CDF
+  ANDI（Analytical Data Interchange）プロジェクトの試験データ（Randy Julian）。LGPL-2.1。
+  https://sourceforge.net/projects/andi/ （写しの取得元: github.com/ethanbass/chromConverterExtraTests）
+
+tolonen_multichannel_chrom.txt
+  Copyright (c) 2024 Andrew Tolonen. MIT License.
+  https://github.com/actolonen/Analysis_Lab （写しの取得元: github.com/ethanbass/chromConverterExtraTests）
+
+probelab_*.txt, probelab_*.bmp, probelab_*.jpg, probelab_*.emsa, probelab_*.psmsa
+  probelab-reimager の試験データ。MIT License.
+  https://github.com/Bob620/probelab-reimager
