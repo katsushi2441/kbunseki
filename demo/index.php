@@ -1,7 +1,7 @@
 <?php
 // デモのトップ：Kurage 分析データ台帳 の説明。台帳の画面は kbunseki.php
 $url = 'https://proto.exbridge.jp/kbunseki/';
-$kapp = '';   // kappstore の商品ID（出品したら入れる）
+$kapp = '46e84150d5cf5968';   // kappstore の商品ID（出品したら入れる）
 $title = '分析データ管理システム｜GC-MS・HPLC・SEM・EDSのデータを試料ごとに台帳へ（Kurage 分析データ台帳）';
 $desc = '島津GCMSsolution・LabSolutionsのASCII書き出し、AIA（netCDF）、日本電子SEMの条件ファイルと画像、EDSのEMSAを取り込み、試料ごとの台帳にする分析データ管理システムのデモです。クロマトグラム・マススペクトル・SEM像を1画面で見て、化合物名や元素で過去の試料を探し、報告書を印刷できます。';
 $share = '【Kurage 分析データ台帳】GC-MS・HPLC・SEM・EDSが書き出したファイルを試料ごとの台帳に取り込み、化合物名や元素で過去の試料を探せる分析データ管理システムのデモ。';
