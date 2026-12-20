@@ -93,6 +93,12 @@ function kb_fig_svg(array $items, array $o): string
     $W = round($mm[0] / 25.4 * 96, 1); $H = round($mm[1] / 25.4 * 96, 1);
     $fs = $o['size'] === 'double' ? 10.5 : 9.5;       // 文字の大きさ（px）。1段組で約7pt
     $n = count($items); $off = 0.0;
+    // 凡例は線に重ならないよう、描く場所の上の余白に置き、その分だけ図を縦に伸ばす（幅は段組のまま）
+    $lfs = round($fs * 0.88, 1); $lh = $fs * 1.25;
+    $lcols = $n < 2 ? 0 : ($n <= 3 ? 1 : ($o['size'] === 'single' ? 2 : 3));
+    $lrows = $lcols ? (int)ceil($n / $lcols) : 0;
+    $legH = $lrows ? $lrows * $lh + $fs * 0.5 : 0.0;
+    if ($legH) { $H = round($H + $legH, 1); $mm[1] = round($H / 96 * 25.4, 1); }
     $gmax = 0.0; foreach ($items as $it) $gmax = max($gmax, max($it['y']));
     $step = $gmax * $o['stack'] / 100;
     $x0 = INF; $x1 = -INF; $y0 = 0.0; $y1 = -INF;
@@ -100,7 +106,7 @@ function kb_fig_svg(array $items, array $o): string
     if ($o['from'] !== null) $x0 = $o['from']; if ($o['to'] !== null) $x1 = $o['to'];
     $y1 = $y1 > $y0 ? $y1 + ($y1 - $y0) * ($o['pk'] ? 0.14 : 0.06) : $y0 + 1;
     $e = $o['norm'] ? 0 : kb_fig_exp(max(abs($y0), abs($y1)));
-    $L = $fs * 4.6; $B = $fs * 3.4; $T = $fs * 0.9; $R = $fs * 0.9;
+    $L = $fs * 4.6; $B = $fs * 3.4; $T = $fs * 0.9 + $legH; $R = $fs * 0.9;
     $pw = $W - $L - $R; $ph = $H - $T - $B;
     $sx = fn($v) => round($L + ($v - $x0) / (($x1 - $x0) ?: 1) * $pw, 2);
     $sy = fn($v) => round($T + $ph - ($v - $y0) / (($y1 - $y0) ?: 1) * $ph, 2);
@@ -147,17 +153,17 @@ function kb_fig_svg(array $items, array $o): string
         }
         $out .= '</g>';
     }
-    // 凡例（2本以上のとき。右上）
-    if ($n > 1) {
-        $lh = $fs * 1.25; $lw = 0;
-        foreach ($items as $it) $lw = max($lw, mb_strwidth(mb_strimwidth($it['label'], 0, 40, '…')) * $fs * 0.5);
-        $bx = $L + $pw - $lw - $fs * 3.2; $by = $T + $fs * 0.4;
-        $out .= '<g font-size="' . round($fs * 0.88, 1) . '">';
+    // 凡例（2本以上のとき。描く場所の上の余白に、列に分けて）
+    if ($lcols) {
+        $cw = ($W - $L - $R) / $lcols;
+        $maxw = max(6, (int)floor(($cw - $fs * 3) / ($lfs * 0.5)));    // 1列に入る文字の幅（半角で数えた数）
+        $out .= '<g font-size="' . $lfs . '">';
         foreach ($items as $i => $it) {
-            $yy = round($by + $i * $lh + $lh / 2, 1);
+            $bx = $L + intdiv($i, $lrows) * $cw; $yy = round($fs * 0.6 + ($i % $lrows) * $lh + $lh / 2, 1);
+            $it['label'] = mb_strimwidth($it['label'], 0, $maxw, '…');
             $col = $o['bw'] ? '#000000' : KB_FIG_COLORS[$i % count(KB_FIG_COLORS)]; $dash = $o['bw'] ? KB_FIG_DASH[$i % count(KB_FIG_DASH)] : '';
             $out .= '<line x1="' . round($bx, 1) . '" y1="' . $yy . '" x2="' . round($bx + $fs * 2, 1) . '" y2="' . $yy . '" stroke="' . $col . '" stroke-width="' . max(1.0, $o['lw']) . '"' . ($dash !== '' ? ' stroke-dasharray="' . $dash . '"' : '') . '/>'
-                  . '<text x="' . round($bx + $fs * 2.5, 1) . '" y="' . round($yy + $fs * 0.33, 1) . '" fill="#000">' . h(mb_strimwidth($it['label'], 0, 40, '…')) . '</text>';
+                  . '<text x="' . round($bx + $fs * 2.5, 1) . '" y="' . round($yy + $fs * 0.33, 1) . '" fill="#000">' . h($it['label']) . '</text>';
         }
         $out .= '</g>';
     }
