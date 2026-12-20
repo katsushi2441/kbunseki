@@ -55,7 +55,7 @@ $str = fn(string $d) => ['type' => 'string', 'description' => $d];
 $TOOLS = [
     ['name' => 'kb_samples', 'description' => '試料の一覧（ID・依頼番号・試料名・依頼者・受付日・状態）。q で試料名・依頼番号・依頼者を絞れる。新しい順に100件まで。', 'inputSchema' => $S(['q' => $str('絞り込む言葉（例: 異臭、20261216、○○工業）。省くと全部')])],
     ['name' => 'kb_sample', 'description' => '試料1件の中身：目的・所見・実験方法・解析の記録（ソフトと版・設定）と、取り込んだデータごとの条件、GC-MS のピーク（面積の大きい順・化合物名の候補と SI）、EDS の元素（定量）と線の候補。id か no（依頼番号）で指定。', 'inputSchema' => $S(['id' => ['type' => 'integer', 'description' => '試料の ID'], 'no' => $str('依頼番号')])],
-    ['name' => 'kb_matrix', 'description' => '試料 × 化合物の量の表：データごとに、化合物（CAS があれば CAS で束ねる）の面積・面積%・濃度を並べる。統計の解析や論文の表の元。化合物名は候補で同定ではない。', 'inputSchema' => $S(['kind' => $str('gcms（既定）か chrom（GC・HPLC）'), 'value' => $str('area（既定）・area_pct・conc'), 'min' => ['type' => 'integer', 'description' => 'いくつ以上のデータに出た化合物だけにする（既定 1）']])],
+    ['name' => 'kb_matrix', 'description' => '量の表：データごとに、化合物（CAS があれば CAS で束ねる）の面積・面積%・濃度、または EDS の定量結果の元素の mass%・atom% を並べる。統計の解析や論文の表の元。化合物名は候補で同定ではない。', 'inputSchema' => $S(['kind' => $str('gcms（既定）・chrom（GC・HPLC）・eds（元素）'), 'value' => $str('化合物は area（既定）・area_pct・conc、元素は mass_pct（既定）・atom_pct'), 'min' => ['type' => 'integer', 'description' => 'いくつ以上のデータに出た化合物だけにする（既定 1）']])],
     ['name' => 'kb_find', 'description' => '化合物名（候補）・CAS 番号・元素記号（Fe など。大文字小文字を区別）・試料名で、過去の試料を横断して探す。', 'inputSchema' => $S(['q' => $str('探す言葉（例: Toluene、108-88-3、Si）')], ['q'])],
 ];
 $MAP = ['kb_samples' => 'samples', 'kb_sample' => 'sample', 'kb_find' => 'find', 'kb_matrix' => 'matrix'];

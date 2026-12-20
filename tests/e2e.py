@@ -22,6 +22,7 @@ FILES = [
     S / "emsa_msa/probelab_Extracted_Spectrum.emsa",
     S / "shimadzu_labsolutions_ascii/fsecplotter2_mini_test1.txt",
     S / "andi_netcdf/VARIAN1.CDF",
+    ROOT / "tests/fixtures/eds_quant_test.csv",
 ]
 errors = []
 
@@ -154,6 +155,15 @@ with sync_playwright() as p:
     print("量の表 CSV:", len(rows), "行 /", rows[0][:80])
     if len(rows) < 3:
         errors.append("量の表の CSV が空")
+    # 試料 × 元素の表（EDS の定量の結果）
+    page.goto(URL + "?p=matrix&kind=eds&val=atom_pct")
+    check_page(page, "matrix eds")
+    if "試料 × 元素" not in page.locator("h1").inner_text():
+        errors.append("元素の量の表の見出し")
+    ec = page.request.get(URL + "?p=matrix&kind=eds&val=mass_pct&csv=1").text().strip().split("\n")
+    print("元素の表 CSV:", len(ec), "行 /", ec[1:3])
+    if len(ec) < 5 or not any(l.startswith("Fe,") and "17.55" in l for l in ec):
+        errors.append("元素の表の CSV に Fe 17.55 が無い")
     # 補足資料の zip
     sid = re.search(r"id=(\d+)", sample_url).group(1)
     zr = page.request.get(URL + f"?p=pack&id={sid}")
@@ -178,6 +188,9 @@ with sync_playwright() as p:
     # AI の窓口（MCP）の量の表
     mr = page.request.post(URL + "?api=mcp", data=json.dumps({"cmd": "matrix", "args": {"kind": "gcms"}}), headers={"X-KBUNSEKI-Token": "testtoken123", "Content-Type": "application/json"})
     mj = mr.json()
+    er = page.request.post(URL + "?api=mcp", data=json.dumps({"cmd": "matrix", "args": {"kind": "eds"}}), headers={"X-KBUNSEKI-Token": "testtoken123", "Content-Type": "application/json"}).json()
+    if not er.get("ok") or not er["result"].get("elements"):
+        errors.append("MCP matrix eds: " + str(er)[:200])
     if not mj.get("ok"):
         errors.append("MCP matrix: " + str(mj))
     sr = page.request.post(URL + "?api=mcp", data=json.dumps({"cmd": "sample", "args": {"id": int(sid)}}), headers={"X-KBUNSEKI-Token": "testtoken123", "Content-Type": "application/json"})

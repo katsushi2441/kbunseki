@@ -243,54 +243,60 @@ function kb_page_compare(): void
 /** 量の表を作る。行＝化合物（CAS があれば CAS で束ねる）、列＝データ。同じデータに同じ化合物が何本あれば足す。 */
 function kb_matrix(string $kind, string $val, int $min_n, array $ids): array
 {
-    $kind = $kind === 'chrom' ? 'chrom' : 'gcms'; $col = array('area' => 'area', 'area_pct' => 'area_pct', 'conc' => 'conc')[$val] ?? 'area';
+    $kind = in_array($kind, array('chrom', 'eds'), true) ? $kind : 'gcms';
+    $col = $kind === 'eds' ? (array('mass' => 'mass_pct', 'mass_pct' => 'mass_pct', 'atom' => 'atom_pct', 'atom_pct' => 'atom_pct')[$val] ?? 'mass_pct')
+                           : (array('area' => 'area', 'area_pct' => 'area_pct', 'conc' => 'conc')[$val] ?? 'area');
     $db = kb_db();
-    $sql = 'SELECT d.id, d.title, d.file_name, s.no, s.name FROM datasets d JOIN samples s ON s.id = d.sample_id WHERE d.kind = ?';
+    $sql = 'SELECT d.id, d.title, d.file_name, s.no, s.name FROM datasets d JOIN samples s ON s.id = d.sample_id WHERE d.kind = ?'
+         . ($kind === 'eds' ? ' AND EXISTS (SELECT 1 FROM elements e WHERE e.dataset_id = d.id AND e.' . $col . ' IS NOT NULL)' : '');
     $args = array($kind);
     if ($ids) { $sql .= ' AND d.id IN (' . implode(',', array_map('intval', $ids)) . ')'; }
     $ds = $db->prepare($sql . ' ORDER BY s.received, s.id, d.id LIMIT 200'); $ds->execute($args); $ds = $ds->fetchAll();
     $rows = array(); $unnamed = 0;
     foreach ($ds as $d) {
-        $q = $db->prepare('SELECT name, cas, ' . $col . ' v FROM peaks WHERE dataset_id = ?'); $q->execute(array($d['id']));
+        // EDS は定量の結果の元素ごと（元素記号を名前に、CAS は無し）
+        $q = $db->prepare($kind === 'eds' ? 'SELECT element name, NULL cas, ' . $col . ' v FROM elements WHERE dataset_id = ?' : 'SELECT name, cas, ' . $col . ' v FROM peaks WHERE dataset_id = ?'); $q->execute(array($d['id']));
         foreach ($q as $p) {
             if ($p['name'] === null || $p['name'] === '') { $unnamed++; continue; }
             if ($p['v'] === null) continue;
-            $key = $p['cas'] ? 'CAS ' . $p['cas'] : 'N ' . mb_strtolower(trim((string)$p['name']));
+            $key = $p['cas'] ? 'CAS ' . $p['cas'] : 'N ' . ($kind === 'eds' ? trim((string)$p['name']) : mb_strtolower(trim((string)$p['name'])));
             if (!isset($rows[$key])) $rows[$key] = array('name' => (string)$p['name'], 'cas' => (string)($p['cas'] ?? ''), 'v' => array());
             $rows[$key]['v'][$d['id']] = ($rows[$key]['v'][$d['id']] ?? 0) + (float)$p['v'];
         }
     }
     $rows = array_filter($rows, fn($r) => count($r['v']) >= max(1, $min_n));
     uasort($rows, fn($a, $b) => count($b['v']) <=> count($a['v']) ?: strcmp($a['name'], $b['name']));
-    return array('datasets' => $ds, 'rows' => array_values($rows), 'unnamed' => $unnamed, 'col' => $col);
+    return array('datasets' => $ds, 'rows' => array_values($rows), 'unnamed' => $unnamed, 'col' => $col, 'kind' => $kind);
 }
 function kb_page_matrix(): void
 {
-    $kind = ($_GET['kind'] ?? '') === 'chrom' ? 'chrom' : 'gcms'; $val = (string)($_GET['val'] ?? 'area'); $min = max(1, (int)($_GET['min'] ?? 1)); $ids = kb_fig_ids();
-    $m = kb_matrix($kind, $val, $min, $ids);
-    $vname = array('area' => '面積', 'area_pct' => '面積%', 'conc' => '濃度')[$m['col']];
+    $kind = in_array($_GET['kind'] ?? '', array('chrom', 'eds'), true) ? $_GET['kind'] : 'gcms'; $val = (string)($_GET['val'] ?? ''); $min = max(1, (int)($_GET['min'] ?? 1)); $ids = kb_fig_ids();
+    $m = kb_matrix($kind, $val, $min, $ids); $eds = $kind === 'eds';
+    $vals = $eds ? array('mass_pct' => 'mass%', 'atom_pct' => 'atom%') : array('area' => '面積', 'area_pct' => '面積%', 'conc' => '濃度（定量した成分）');
+    $vname = $vals[$m['col']]; $what = $eds ? '元素' : '化合物';
     if (!empty($_GET['csv'])) {
         header('Content-Type: text/csv; charset=utf-8'); header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode('matrix_' . $kind . '_' . $m['col'] . '.csv'));
         $f = fopen('php://output', 'w'); fwrite($f, "\xEF\xBB\xBF");
-        fputcsv($f, array_merge(array('化合物名（候補）', 'CAS', '出たデータの数'), array_map(fn($d) => $d['no'] . ' ' . $d['name'] . ' / ' . ($d['title'] ?: $d['file_name']), $m['datasets'])));
+        fputcsv($f, array_merge($eds ? array('元素', '', '出たデータの数') : array('化合物名（候補）', 'CAS', '出たデータの数'), array_map(fn($d) => $d['no'] . ' ' . $d['name'] . ' / ' . ($d['title'] ?: $d['file_name']), $m['datasets'])));
         foreach ($m['rows'] as $r) fputcsv($f, array_merge(array($r['name'], $r['cas'], count($r['v'])), array_map(fn($d) => isset($r['v'][$d['id']]) ? $r['v'][$d['id']] : '', $m['datasets'])));
         fclose($f); return;
     }
     kb_head('量の表｜Kurage 分析データ台帳'); kb_top('matrix');
-    echo '<div class="card"><h1>試料 × 化合物の量の表</h1><p class="mut">データごとに、化合物（' . ($kind === 'gcms' ? 'ライブラリ検索の候補' : '成分名') . '）の' . h($vname) . 'を並べた表です。CAS 番号があれば CAS で、無ければ名前でまとめ、同じデータに同じ化合物のピークが何本かあれば足します。統計の解析や論文の表の元に、CSV で取り出せます。名前の無いピークは入りません' . ($m['unnamed'] ? '（今回は ' . (int)$m['unnamed'] . ' 本）' : '') . '。化合物名は候補で、同定ではありません。</p>';
+    if ($eds) echo '<div class="card"><h1>試料 × 元素の量の表</h1><p class="mut">EDS の定量の結果（CSV）を入れたデータごとに、元素の ' . h($vname) . ' を並べた表です。統計の解析や論文の表の元に、CSV で取り出せます。値は取り込んだ定量の結果そのままで、台帳では計算し直していません。</p>';
+    else echo '<div class="card"><h1>試料 × 化合物の量の表</h1><p class="mut">データごとに、化合物（' . ($kind === 'gcms' ? 'ライブラリ検索の候補' : '成分名') . '）の' . h($vname) . 'を並べた表です。CAS 番号があれば CAS で、無ければ名前でまとめ、同じデータに同じ化合物のピークが何本かあれば足します。統計の解析や論文の表の元に、CSV で取り出せます。名前の無いピークは入りません' . ($m['unnamed'] ? '（今回は ' . (int)$m['unnamed'] . ' 本）' : '') . '。化合物名は候補で、同定ではありません。</p>';
     echo '<form method="get" action="' . h(kb_self()) . '"><input type="hidden" name="p" value="matrix"><div class="grid3">'
-       . '<div><label class="f">データの種類</label><select name="kind"><option value="gcms">GC-MS</option><option value="chrom"' . ($kind === 'chrom' ? ' selected' : '') . '>GC・HPLC</option></select></div>'
-       . '<div><label class="f">並べる値</label><select name="val">' . implode('', array_map(fn($k, $t) => '<option value="' . $k . '"' . ($m['col'] === $k ? ' selected' : '') . '>' . $t . '</option>', array('area', 'area_pct', 'conc'), array('面積', '面積%', '濃度（定量した成分）'))) . '</select></div>'
-       . '<div><label class="f">いくつ以上のデータに出た化合物</label><input type="text" name="min" inputmode="numeric" value="' . $min . '"></div></div>'
+       . '<div><label class="f">データの種類</label><select name="kind" onchange="this.form.val.selectedIndex=-1;this.form.submit()"><option value="gcms">GC-MS（化合物）</option><option value="chrom"' . ($kind === 'chrom' ? ' selected' : '') . '>GC・HPLC（化合物）</option><option value="eds"' . ($eds ? ' selected' : '') . '>EDS（元素）</option></select></div>'
+       . '<div><label class="f">並べる値</label><select name="val">' . implode('', array_map(fn($k, $t) => '<option value="' . $k . '"' . ($m['col'] === $k ? ' selected' : '') . '>' . $t . '</option>', array_keys($vals), $vals)) . '</select></div>'
+       . '<div><label class="f">いくつ以上のデータに出た' . $what . '</label><input type="text" name="min" inputmode="numeric" value="' . $min . '"></div></div>'
        . '<details style="margin-top:10px"' . ($ids ? ' open' : '') . '><summary>データを選ぶ（選ばなければ全部・200件まで）</summary>' . kb_pick_list(array($kind), $ids, false) . '</details>'
        . '<p style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm">表を作る</button>';
     $q = array_filter(array('kind' => $kind, 'val' => $m['col'], 'min' => $min, 'ids' => $ids ? implode(',', $ids) : null, 'csv' => 1), fn($v) => $v !== null);
     if ($m['rows']) echo '<a class="btn gray sm" href="' . h(kb_u('matrix', $q)) . '">CSV で</a>';
     echo '</p></form></div>';
-    echo '<div class="card"><h2>' . count($m['rows']) . ' 化合物 × ' . count($m['datasets']) . ' データ</h2>';
-    if (!$m['rows']) echo '<p class="mut">表にできる化合物がありません。' . ($kind === 'gcms' ? 'GCMSsolution の ASCII 書き出し（ピークテーブルと類似度検索の結果）を入れると、化合物名が入ります。' : '成分名の入った LabSolutions の書き出しを入れてください。') . '</p>';
+    echo '<div class="card"><h2>' . count($m['rows']) . ' ' . $what . ' × ' . count($m['datasets']) . ' データ</h2>';
+    if (!$m['rows']) echo '<p class="mut">表にできる' . $what . 'がありません。' . ($eds ? 'EDS の定量結果の CSV（「元素」と「mass%」か「atom%」の列があるもの）を入れると、元素の表になります。' : '') . ($kind === 'gcms' ? 'GCMSsolution の ASCII 書き出し（ピークテーブルと類似度検索の結果）を入れると、化合物名が入ります。' : '成分名の入った LabSolutions の書き出しを入れてください。') . '</p>';
     else {
-        echo '<div class="scroll-x" style="max-height:70vh;overflow-y:auto"><table><tr><th>化合物名（候補）</th><th>CAS</th><th class="n">数</th>';
+        echo '<div class="scroll-x" style="max-height:70vh;overflow-y:auto"><table><tr><th>' . ($eds ? '元素' : '化合物名（候補）') . '</th><th>' . ($eds ? '' : 'CAS') . '</th><th class="n">数</th>';
         foreach ($m['datasets'] as $d) echo '<th class="n" title="' . h($d['title'] ?: $d['file_name']) . '"><a href="' . h(kb_u('data', array('id' => $d['id']))) . '">' . h($d['no']) . '</a><br><span class="mut" style="font-weight:400">' . h(mb_strimwidth((string)($d['title'] ?: $d['file_name']), 0, 18, '…')) . '</span></th>';
         echo '</tr>';
         foreach (array_slice($m['rows'], 0, 500) as $r) {

@@ -803,7 +803,7 @@ function kb_api_mcp(): void
     } elseif ($cmd === 'matrix') {
         $m = kb_matrix((string)($a['kind'] ?? 'gcms'), (string)($a['value'] ?? 'area'), max(1, (int)($a['min'] ?? 1)), array());
         $res = array('value' => $m['col'], 'datasets' => array_map(fn($d) => array('id' => (int)$d['id'], 'sample_no' => $d['no'], 'sample' => $d['name'], 'data' => $d['title'] ?: $d['file_name']), $m['datasets']),
-            'compounds' => array_map(fn($r) => array('name' => $r['name'], 'cas' => $r['cas'], 'values_by_dataset_id' => $r['v']), array_slice($m['rows'], 0, 300)), 'unnamed_peaks_skipped' => $m['unnamed']);
+            ($m['kind'] === 'eds' ? 'elements' : 'compounds') => array_map(fn($r) => $m['kind'] === 'eds' ? array('element' => $r['name'], 'values_by_dataset_id' => $r['v']) : array('name' => $r['name'], 'cas' => $r['cas'], 'values_by_dataset_id' => $r['v']), array_slice($m['rows'], 0, 300)), 'unnamed_peaks_skipped' => $m['unnamed']);
     } else { $out(400, array('ok' => false, 'error' => '知らない cmd です: ' . $cmd)); return; }
     $out(200, array('ok' => true, 'result' => $res));
 }
