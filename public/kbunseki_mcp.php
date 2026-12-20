@@ -3,7 +3,7 @@
  * Kurage 分析データ台帳 — MCP サーバー（手元の PC に置くブリッジ・1ファイル・依存ライブラリなし）。
  *
  * サーバーに置いた kbunseki.php の AI の窓口（?api=mcp）を、HTTPS 越しに Claude Code / Claude Desktop / Codex などの AI につなぐ。
- * AI は読むだけ：試料の一覧・試料のデータの要約（ピーク・化合物名の候補・元素・撮影の条件・所見）・化合物名や元素での横断検索。
+ * AI は読むだけ：試料の一覧・試料のデータの要約（ピーク・化合物名の候補・元素・撮影の条件・所見・実験方法・解析の記録）・化合物名や元素での横断検索・試料 × 化合物の量の表。
  * 試料の登録、データの取り込み・削除、所見の保存はできない（決めるのは人）。
  *
  * サーバー側の準備: kbunseki_config.php に合言葉を入れる（未定義・空なら窓口は閉じている）
@@ -54,10 +54,11 @@ $S = fn(array $props, array $req = []) => ['type' => 'object', 'properties' => $
 $str = fn(string $d) => ['type' => 'string', 'description' => $d];
 $TOOLS = [
     ['name' => 'kb_samples', 'description' => '試料の一覧（ID・依頼番号・試料名・依頼者・受付日・状態）。q で試料名・依頼番号・依頼者を絞れる。新しい順に100件まで。', 'inputSchema' => $S(['q' => $str('絞り込む言葉（例: 異臭、20261216、○○工業）。省くと全部')])],
-    ['name' => 'kb_sample', 'description' => '試料1件の中身：目的・所見と、取り込んだデータごとの条件、GC-MS のピーク（面積の大きい順・化合物名の候補と SI）、EDS の元素（定量）と線の候補。id か no（依頼番号）で指定。', 'inputSchema' => $S(['id' => ['type' => 'integer', 'description' => '試料の ID'], 'no' => $str('依頼番号')])],
+    ['name' => 'kb_sample', 'description' => '試料1件の中身：目的・所見・実験方法・解析の記録（ソフトと版・設定）と、取り込んだデータごとの条件、GC-MS のピーク（面積の大きい順・化合物名の候補と SI）、EDS の元素（定量）と線の候補。id か no（依頼番号）で指定。', 'inputSchema' => $S(['id' => ['type' => 'integer', 'description' => '試料の ID'], 'no' => $str('依頼番号')])],
+    ['name' => 'kb_matrix', 'description' => '試料 × 化合物の量の表：データごとに、化合物（CAS があれば CAS で束ねる）の面積・面積%・濃度を並べる。統計の解析や論文の表の元。化合物名は候補で同定ではない。', 'inputSchema' => $S(['kind' => $str('gcms（既定）か chrom（GC・HPLC）'), 'value' => $str('area（既定）・area_pct・conc'), 'min' => ['type' => 'integer', 'description' => 'いくつ以上のデータに出た化合物だけにする（既定 1）']])],
     ['name' => 'kb_find', 'description' => '化合物名（候補）・CAS 番号・元素記号（Fe など。大文字小文字を区別）・試料名で、過去の試料を横断して探す。', 'inputSchema' => $S(['q' => $str('探す言葉（例: Toluene、108-88-3、Si）')], ['q'])],
 ];
-$MAP = ['kb_samples' => 'samples', 'kb_sample' => 'sample', 'kb_find' => 'find'];
+$MAP = ['kb_samples' => 'samples', 'kb_sample' => 'sample', 'kb_find' => 'find', 'kb_matrix' => 'matrix'];
 
 function reply($id, array $result): void { fwrite(STDOUT, json_encode(['jsonrpc' => '2.0', 'id' => $id, 'result' => $result], JSON_UNESCAPED_UNICODE) . "\n"); fflush(STDOUT); }
 function reply_err($id, int $code, string $msg): void { fwrite(STDOUT, json_encode(['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => $code, 'message' => $msg]], JSON_UNESCAPED_UNICODE) . "\n"); fflush(STDOUT); }

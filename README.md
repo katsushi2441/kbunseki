@@ -20,7 +20,16 @@
 - 化合物名・CAS 番号・元素記号・試料名で、過去の試料を横断して探す。化合物・元素ごとに何件の試料で出たかの一覧
 - 報告書の印刷（試料の情報・グラフ・ピークの表・元素・撮影の条件・所見）。表は CSV でも出せる
 - AI に所見の下書きを書かせる（取り込んだ数字だけを根拠に。保存するのは人）
-- AI（MCP）の窓口。Claude などから、試料・データの要約を読み、化合物名・元素で探せる（読むだけ）
+- AI（MCP）の窓口。Claude などから、試料・データの要約を読み、化合物名・元素で探し、試料 × 化合物の量の表を読める（読むだけ）
+
+論文・研究のために:
+
+- 重ねて比べる：試料をまたいで、クロマトグラムやスペクトルを最大12本重ねる（最大を100にそろえる・縦にずらす・横軸の範囲・凡例の文字）
+- 論文用の図：重ねた図・1本の図を、幅85mm（1段組）・170mm（2段組）の SVG で保存する。軸の名前は日本語か英語、白黒（線の種類で見分ける）も選べる。数値は CSV でも出せる
+- 量の表：試料 × 化合物（GC-MS の面積・面積%、GC・HPLC の濃度）、試料 × 元素（mass%・atom%）を1つの表にして CSV で出す
+- 解析の記録：使ったソフト・版・設定・結果を試料ごとに残す（機器のソフトや OSS で解析したとき）
+- 実験方法の下書き：取り込んだ測定の条件と解析の記録から、論文の「実験方法」のひな形を書き出す。AI に日本語・英語で整えさせることもできる
+- 補足資料の zip：元のファイル・ピークと元素の表・図・条件（metadata.json）・実験方法・SHA-256 を1つにまとめて保存する。依頼者・目的・所見は入れない
 
 ## 読める形式
 
@@ -44,7 +53,7 @@
 
 必要: PHP 8.1 以上・PDO SQLite・mbstring・GD・zlib（curl は AI を使うときだけ）。データベースサーバーは不要。
 
-1. `public/` の中身（`kbunseki.php`・`kbunseki_formats.php`・`kbunseki-mascot.png`・`.htaccess`）をサーバーに置く
+1. `public/` の中身（`kbunseki.php`・`kbunseki_formats.php`・`kbunseki_paper.php`・`kbunseki-mascot.png`・`.htaccess`）をサーバーに置く
 2. `kbunseki_config.php.example` を `kbunseki_config.php` という名前で同じ場所に置き、会社名と合言葉を書く
 3. `kbunseki.php` を開いて合言葉で入り、試料を登録してファイルを入れる
 
@@ -55,6 +64,7 @@
 | 場所 | 内容 |
 |---|---|
 | `public/kbunseki.php` | 画面（試料・データ・検索・報告書・AI の窓口） |
+| `public/kbunseki_paper.php` | 論文・研究のための部分（重ねて比べる・論文用の図・量の表・解析の記録・実験方法・補足資料の zip） |
 | `public/kbunseki_formats.php` | ファイルを読む部分（netCDF・GCMSsolution・LabSolutions・日本電子 SEM・EMSA・定量 CSV・TIFF） |
 | `public/kbunseki_mcp.php` | 手元の PC に置く MCP のブリッジ |
 | `demo/` | デモ（proto.exbridge.jp）の説明ページ・設定・見本のデータ（出どころは `demo/demo_seed/NOTICE.txt`） |

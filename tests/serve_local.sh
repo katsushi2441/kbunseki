@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 port=${1:?ポート}; d=outputs/local; mkdir -p "$d"
-for f in kbunseki.php kbunseki_formats.php kbunseki-mascot.png; do ln -sf "$PWD/public/$f" "$d/$f"; done
+for f in kbunseki.php kbunseki_formats.php kbunseki_paper.php kbunseki-mascot.png; do ln -sf "$PWD/public/$f" "$d/$f"; done
 ln -sfn "$PWD/demo/demo_seed" "$d/demo_seed"
 if [ "${2:-}" = demo ]; then
   printf "<?php\ndefine('KB_DEMO', true);\ndefine('KB_ORG_NAME', 'デモ分析センター');\n" > "$d/kbunseki_config.php"

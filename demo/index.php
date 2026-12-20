@@ -102,6 +102,15 @@ footer{padding:26px 0 36px;text-align:center;font-size:13px;color:var(--mut)}foo
   <div class="card"><span class="tag">検索・報告</span><h3>化合物名・元素で過去の試料を探す</h3><p>トルエンが出た試料、鉄が出た試料を横断して探せます。試料ごとの報告書を、グラフ・表・所見つきで印刷できます。</p></div>
 </div></section>
 
+<section><h2>論文・研究のために</h2><div class="grid3">
+  <div class="card"><span class="tag">重ねて比べる</span><h3>試料をまたいでクロマトグラムを重ねる</h3><p>最大12本。最大を100にそろえる、縦にずらす、横軸の範囲を絞る、凡例の文字を書き替える、ができます。</p></div>
+  <div class="card"><span class="tag">論文用の図</span><h3>幅85mm・170mm の SVG で保存</h3><p>投稿先の1段組・2段組の幅で、拡大しても線がぼやけない図を出します。軸は日本語か英語、白黒（線の種類で見分ける）も選べます。</p></div>
+  <div class="card"><span class="tag">量の表</span><h3>試料 × 化合物、試料 × 元素の表</h3><p>GC-MS の面積・面積%、HPLC の濃度、EDS の mass% を試料ごとの列に並べ、CSV で出します。統計のソフトにそのまま渡せます。</p></div>
+  <div class="card"><span class="tag">解析の記録</span><h3>使ったソフト・版・設定を残す</h3><p>機器のソフトや OSS で解析したときの条件を、試料ごとに残します。あとから論文を書くときに「何で解析したか」で困りません。</p></div>
+  <div class="card"><span class="tag">実験方法</span><h3>測定の条件から「実験方法」の下書き</h3><p>取り込んだ装置・カラム・加速電圧などの条件と解析の記録から、ひな形を書き出します。AI に日本語・英語で整えさせることもできます。</p></div>
+  <div class="card"><span class="tag">補足資料</span><h3>元データ一式を zip で</h3><p>元のファイル・表・図・条件・実験方法と SHA-256 を1つにまとめます。依頼者・目的・所見は入れません。</p></div>
+</div></section>
+
 <section><h2>使い方</h2><div class="steps">
   <div class="card"><h3>試料を登録する</h3><p>依頼番号・試料名・依頼者・目的を入れます。依頼番号は空なら日付から自動で付きます。</p></div>
   <div class="card"><h3>ファイルを落とす</h3><p>機器のソフトで書き出したファイル（ASCII・AIA・SEM の条件と画像・EMSA）を、まとめて落として取り込みます。</p></div>

@@ -11,7 +11,8 @@
 ## 手順
 
 1. `public/` の中身をサーバーの好きな場所（例 `/bunseki/`）に置く
-   - `kbunseki.php`・`kbunseki_formats.php`・`kbunseki-mascot.png`・`.htaccess`
+   - `kbunseki.php`・`kbunseki_formats.php`・`kbunseki_paper.php`・`kbunseki-mascot.png`・`.htaccess`
+   - 前の版から上げるときは、3つの .php を置き換えるだけでよい（足りない表と列は、開いたときに自動で足す）
 2. `kbunseki_config.php.example` を `kbunseki_config.php` に名前を変えて同じ場所に置き、次を書く
    - `KB_ORG_NAME`：画面と報告書に出す会社・部署の名前
    - `KB_PASS`：入る合言葉（長いものに）

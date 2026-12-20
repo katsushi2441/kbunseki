@@ -26,7 +26,7 @@ AI への指示（`kb_ai_draft()`）の決まり:
 
 ## 2. Claude などから読む（MCP）
 
-Claude Code・Claude Desktop などの AI から、試料とデータを読み、化合物名・元素で過去の試料を探せる。読むだけで、登録・取り込み・削除・所見の保存はできない。
+Claude Code・Claude Desktop などの AI から、試料とデータを読み、化合物名・元素で過去の試料を探し、量の表を読める。`kb_sample` には解析の記録と実験方法も入る。読むだけで、登録・取り込み・削除・所見の保存はできない。
 
 サーバー側: `kbunseki_config.php` に合言葉を書く。
 
@@ -50,5 +50,6 @@ claude mcp add kbunseki \
 | `kb_samples` | 試料の一覧（q で絞り込み） |
 | `kb_sample` | 試料1件の中身（目的・所見・データごとの条件・ピーク・元素） |
 | `kb_find` | 化合物名・CAS・元素記号・試料名で横断して探す |
+| `kb_matrix` | 試料 × 化合物（GC-MS・GC/HPLC）か試料 × 元素の量の表 |
 
 合言葉の間違いが10分に10回を超えた接続元は、しばらく止める。URL は https で指定する。

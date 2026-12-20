@@ -80,6 +80,109 @@ with sync_playwright() as p:
     check_page(page, "report")
     page.screenshot(path=str(SHOTS / "report.png"), full_page=True)
     page.pdf(path=str(SHOTS / "report.pdf"), format="A4") if False else None
+    # ===== 論文・研究のための機能 =====
+    import io, json, hashlib, zipfile, xml.etree.ElementTree as ET
+    ids = [int(re.search(r"id=(\d+)", h).group(1)) for h, _ in links]
+    labels = dict(zip(ids, [l for _, l in links]))
+    # 解析の記録 → 実験方法のひな形 → 保存 → 報告書に出る
+    page.goto(sample_url)
+    page.fill("#analyses input[name=software]", "GCMSsolution")
+    page.fill("#analyses input[name=version]", "4.53")
+    page.fill("#analyses textarea[name=settings]", "NIST17 で類似度検索。しきい値 1000。")
+    page.click("#analyses button:has-text('記録を足す')")
+    page.wait_for_load_state(); check_page(page, "解析の記録")
+    if "GCMSsolution" not in page.locator("#analyses table").inner_text():
+        errors.append("解析の記録が表に出ない")
+    page.click("button:has-text('条件から書き出す')")
+    page.wait_for_load_state(); check_page(page, "実験方法のひな形")
+    tpl = page.locator("textarea[name=methods]").input_value()
+    if "■" not in tpl or "GCMSsolution 4.53" not in tpl:
+        errors.append("実験方法のひな形に条件か解析の記録が入らない: " + tpl[:200])
+    page.click("button:has-text('実験方法を保存')")
+    page.wait_for_load_state()
+    page.goto(sample_url.replace("p=sample", "p=report"))
+    if "実験方法" not in page.locator("h2").all_inner_texts():
+        errors.append("報告書に実験方法が出ない")
+    # 重ねて比べる（保持時間のデータを2本）
+    rt_ids = []
+    for i in ids:
+        r = page.request.get(URL + f"?p=figcsv&ids={i}")
+        if r.status == 200 and "保持時間" in r.text().split("\n")[0]:
+            rt_ids.append(i)
+    print("保持時間のデータ:", rt_ids)
+    page.goto(URL + "?p=compare&ids=" + ",".join(map(str, rt_ids[:3])) + "&norm=1&stack=20")
+    check_page(page, "compare")
+    n_line = page.locator(".card svg polyline").count()
+    if n_line != min(3, len(rt_ids)):
+        errors.append(f"重ねた線の数が合わない: {n_line}")
+    page.screenshot(path=str(SHOTS / "compare.png"), full_page=True)
+    for size in ("single", "double"):
+        r = page.request.get(URL + "?p=fig&ids=" + ",".join(map(str, rt_ids[:3])) + f"&size={size}&dl=1&lang=en&bw=1")
+        if r.status != 200 or "svg" not in r.headers.get("content-type", ""):
+            errors.append(f"fig {size}: {r.status}")
+        else:
+            root = ET.fromstring(r.body())
+            if root.get("width") != ("85mm" if size == "single" else "170mm"):
+                errors.append(f"fig {size} の幅: {root.get('width')}")
+            if b"Retention time (min)" not in r.body():
+                errors.append("英語の軸の名前が入らない")
+    # 単位の違うデータ（TIC と HPLC）をそのまま重ねたら注意が出る・凡例の文字を書き替えられる
+    page.goto(URL + "?p=compare&ids=" + ",".join(map(str, rt_ids)) + "&lab=" + "%E8%A9%A6%E6%96%99A%0A%E8%A9%A6%E6%96%99B")
+    if not page.locator(".err:has-text('縦軸の単位')").count():
+        errors.append("単位の違うデータの注意が出ない")
+    if "試料A" not in page.locator(".card svg").first.inner_html() or "試料B" not in page.locator(".card svg").first.inner_html():
+        errors.append("凡例の文字が書き替わらない")
+    one = page.request.get(URL + f"?p=fig&ids={rt_ids[0]}&pk=10")
+    ET.fromstring(one.body())
+    # 横軸の違うデータは重ねない
+    eds = [i for i in ids if "EDS" in labels[i] or "emsa" in labels[i].lower()]
+    if eds:
+        page.goto(URL + f"?p=compare&ids={rt_ids[0]},{eds[0]}")
+        if not page.locator(".err").count():
+            errors.append("横軸の違うデータを重ねても止まらない")
+    csvr = page.request.get(URL + "?p=figcsv&ids=" + ",".join(map(str, rt_ids[:2])))
+    if csvr.status != 200 or csvr.text().count("\n") < 50:
+        errors.append("figcsv が少ない")
+    # 量の表
+    page.goto(URL + "?p=matrix&kind=gcms&val=area_pct")
+    check_page(page, "matrix")
+    page.screenshot(path=str(SHOTS / "matrix.png"), full_page=True)
+    if "化合物" not in page.locator("h2").first.inner_text():
+        errors.append("量の表の見出し")
+    mc = page.request.get(URL + "?p=matrix&kind=gcms&val=area&csv=1")
+    rows = mc.text().strip().split("\n")
+    print("量の表 CSV:", len(rows), "行 /", rows[0][:80])
+    if len(rows) < 3:
+        errors.append("量の表の CSV が空")
+    # 補足資料の zip
+    sid = re.search(r"id=(\d+)", sample_url).group(1)
+    zr = page.request.get(URL + f"?p=pack&id={sid}")
+    if zr.status != 200:
+        errors.append(f"pack: {zr.status}")
+    else:
+        z = zipfile.ZipFile(io.BytesIO(zr.body()))
+        bad = z.testzip()
+        names = z.namelist()
+        root = names[0].split("/")[0]
+        sums = z.read(root + "/SHA256SUMS.txt").decode()
+        for line in sums.strip().split("\n"):
+            h_, n_ = line.split("  ", 1)
+            if hashlib.sha256(z.read(root + "/" + n_)).hexdigest() != h_:
+                errors.append("SHA-256 が合わない: " + n_)
+        meta = json.loads(z.read(root + "/metadata.json"))
+        print("補足資料:", len(names), "ファイル", "| 解析の記録", len(meta["analyses"]), "| 図", sum(1 for n in names if n.endswith(".svg")))
+        if bad or "client" in json.dumps(meta) or "試験工業" in json.dumps(meta, ensure_ascii=False):
+            errors.append("zip が壊れているか、依頼者が入っている")
+        if not any(n.endswith("methods.txt") for n in names):
+            errors.append("zip に methods.txt が無い")
+    # AI の窓口（MCP）の量の表
+    mr = page.request.post(URL + "?api=mcp", data=json.dumps({"cmd": "matrix", "args": {"kind": "gcms"}}), headers={"X-KBUNSEKI-Token": "testtoken123", "Content-Type": "application/json"})
+    mj = mr.json()
+    if not mj.get("ok"):
+        errors.append("MCP matrix: " + str(mj))
+    sr = page.request.post(URL + "?api=mcp", data=json.dumps({"cmd": "sample", "args": {"id": int(sid)}}), headers={"X-KBUNSEKI-Token": "testtoken123", "Content-Type": "application/json"})
+    if not sr.json()["result"].get("analyses"):
+        errors.append("MCP sample に解析の記録が入らない")
     # スマホの幅
     m = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, storage_state=ctx.storage_state())
     mp = m.new_page()
@@ -92,6 +195,13 @@ with sync_playwright() as p:
     sw = mp.evaluate("document.documentElement.scrollWidth")
     if sw > 392:
         errors.append(f"スマホで横にはみ出す: {sw}px")
+    for pg in ("compare&ids=" + ",".join(map(str, rt_ids[:2])), "matrix", "sample&id=" + sid):
+        mp.goto(URL + "?p=" + pg)
+        mp.wait_for_timeout(200)
+        sw = mp.evaluate("document.documentElement.scrollWidth")
+        if sw > 392:
+            errors.append(f"スマホで横にはみ出す（{pg}）: {sw}px")
+        mp.screenshot(path=str(SHOTS / f"m_{pg.split('&')[0]}.png"), full_page=True)
     b.close()
 
 print("エラー:", errors or "なし")

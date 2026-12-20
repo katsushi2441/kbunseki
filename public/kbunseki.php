@@ -11,8 +11,9 @@
  *   ?p=data&id=    データ1件（グラフ・ピーク・条件）
  *   ?p=find&q=     化合物名・元素・試料名で探す
  *   ?p=report&id=  報告書（印刷）
+ *   ?p=compare / fig / figcsv / matrix / pack  論文・研究のための機能（kbunseki_paper.php）
  *
- * 置くもの: kbunseki.php / kbunseki_formats.php / kbunseki_config.php（任意）/ kbunseki-mascot.png
+ * 置くもの: kbunseki.php / kbunseki_formats.php / kbunseki_paper.php / kbunseki_config.php（任意）/ kbunseki-mascot.png
  * データ : kbunseki_data/（SQLite と元のファイル。.htaccess で外から読めないようにする）
  * 必要  : PHP 8.1 以上・PDO SQLite・mbstring・GD・zlib
  *
@@ -21,6 +22,7 @@
 declare(strict_types=1);
 date_default_timezone_set('Asia/Tokyo');
 require __DIR__ . '/kbunseki_formats.php';
+require __DIR__ . '/kbunseki_paper.php';
 // 設定とデータは、URL で開かれた kbunseki.php の置き場に置く（リンクで置いたときも、その置き場）
 define('KB_HOME', PHP_SAPI === 'cli' && !getenv('KB_WEB_TEST') ? __DIR__ : dirname((string)($_SERVER['SCRIPT_FILENAME'] ?? __FILE__)));
 if (is_file(KB_HOME . '/kbunseki_config.php')) require KB_HOME . '/kbunseki_config.php';
@@ -91,6 +93,7 @@ function kb_db(): PDO
     $db->exec('CREATE TABLE IF NOT EXISTS peaks (id INTEGER PRIMARY KEY AUTOINCREMENT, dataset_id INTEGER NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, no INTEGER, rt REAL, rt_from REAL, rt_to REAL, area REAL, height REAL, area_pct REAL, name TEXT, cas TEXT, si REAL, base_peak REAL, energy REAL, candidates TEXT, spectrum TEXT, conc REAL, unit TEXT, note TEXT, ptype TEXT)');
     $db->exec('CREATE TABLE IF NOT EXISTS elements (id INTEGER PRIMARY KEY AUTOINCREMENT, dataset_id INTEGER NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, element TEXT NOT NULL, line TEXT, mass_pct REAL, atom_pct REAL)');
     $db->exec('CREATE INDEX IF NOT EXISTS peaks_ds ON peaks(dataset_id); CREATE INDEX IF NOT EXISTS peaks_name ON peaks(name); CREATE INDEX IF NOT EXISTS el_ds ON elements(dataset_id); CREATE INDEX IF NOT EXISTS ds_sample ON datasets(sample_id)');
+    kb_paper_schema($db);
     if ($new && KB_DEMO) kb_demo_seed($db);
     if (KB_DEMO) @touch(kb_dir());
     return $db;
@@ -190,7 +193,8 @@ function kb_image_open(string $path, string $name)
 /** 試料のデータを、AI に渡す要約の文にする（数字はデータベースにあるものだけ）。MCP でも使う。 */
 function kb_sample_digest(array $s): array
 {
-    $db = kb_db(); $out = array('no' => $s['no'], 'name' => $s['name'], 'client' => (string)$s['client'], 'received' => (string)$s['received'], 'status' => $s['status'], 'purpose' => (string)$s['purpose'], 'findings' => (string)$s['findings'], 'data' => array());
+    $db = kb_db(); $out = array('no' => $s['no'], 'name' => $s['name'], 'client' => (string)$s['client'], 'received' => (string)$s['received'], 'status' => $s['status'], 'purpose' => (string)$s['purpose'], 'findings' => (string)$s['findings'], 'methods' => (string)($s['methods'] ?? ''), 'analyses' => array(), 'data' => array());
+    foreach (kb_analyses((int)$s['id']) as $a) $out['analyses'][] = array_filter(array('done_on' => $a['done_on'], 'software' => $a['software'], 'version' => $a['version'], 'data_file' => $a['dfile'], 'settings' => $a['settings'], 'result' => $a['result']), fn($v) => $v !== null && $v !== '');
     $q = $db->prepare('SELECT * FROM datasets WHERE sample_id = ? ORDER BY id'); $q->execute(array($s['id']));
     foreach ($q->fetchAll() as $d) {
         $x = array('id' => (int)$d['id'], 'kind' => kb_kind_name($d['kind']), 'format' => $d['format'], 'file' => $d['file_name'], 'acquired_at' => (string)$d['acquired_at'], 'conditions' => json_decode($d['meta'], true));
@@ -274,7 +278,7 @@ function kb_head(string $title): void
 }
 function kb_top(string $on = ''): void
 {
-    $tabs = array('' => '試料', 'compounds' => '化合物・元素', 'new' => '試料を登録');
+    $tabs = array('' => '試料', 'compounds' => '化合物・元素', 'compare' => '重ねて比べる', 'matrix' => '量の表', 'new' => '試料を登録');
     echo '<header class="top"><div class="wrap"><a class="brand" href="' . h(kb_u()) . '"><img src="kbunseki-mascot.png" width="32" height="36" alt="Kurage"><span>Kurage 分析データ台帳<small>' . h(KB_ORG_NAME) . '</small></span></a><nav class="tabs">';
     foreach ($tabs as $p => $t) echo '<a class="' . ($p === $on ? 'on' : '') . '" href="' . h(kb_u($p)) . '">' . h($t) . '</a>';
     echo '<form class="find" method="get" action="' . h(kb_self()) . '"><input type="hidden" name="p" value="find"><input type="search" name="q" placeholder="化合物名・元素・試料名で探す" value="' . h($on === 'find' ? (string)($_GET['q'] ?? '') : '') . '"></form>';
@@ -362,6 +366,11 @@ if (PHP_SAPI !== 'cli' || getenv('KB_WEB_TEST')) {
         case 'find': kb_page_find(); break;
         case 'compounds': kb_page_compounds(); break;
         case 'report': kb_page_report(); break;
+        case 'compare': kb_page_compare(); break;
+        case 'fig': kb_page_fig(); break;
+        case 'figcsv': kb_page_figcsv(); break;
+        case 'matrix': kb_page_matrix(); break;
+        case 'pack': kb_page_pack(); break;
         case 'logout': $_SESSION = array(); header('Location: ' . kb_u()); break;
         default: kb_page_home();
     }
@@ -449,10 +458,11 @@ function kb_404(): void { http_response_code(404); kb_head('見つかりませ�
 function kb_page_sample(): void
 {
     $id = (int)($_GET['id'] ?? 0); $s = kb_sample($id); if (!$s) { kb_404(); return; }
-    $msg = ''; $err = ''; $draft = null;
+    $msg = ''; $err = ''; $draft = null; $mdraft = null;
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $act = (string)($_POST['act'] ?? '');
         if (!kb_csrf_ok()) $err = '画面を開き直してから、もう一度やってください。';
+        elseif (($pr = kb_paper_post($act, $s)) !== null) { [$msg, $e2, $mdraft] = $pr; if ($e2 !== '') $err = h($e2); }
         elseif ($act === 'upload') {
             $files = array(); $fs = $_FILES['files'] ?? null;
             if ($fs && is_array($fs['name'])) foreach ($fs['name'] as $i => $n) {
@@ -512,6 +522,7 @@ function kb_page_sample(): void
        . '<p style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn">所見を保存</button></form>';
     if (KB_AI_URL !== '' && $ds) echo '<form method="post" onsubmit="this.querySelector(\'button\').disabled=true;this.querySelector(\'button\').textContent=\'AI が書いています…（30秒ほど）\'">' . kb_csrf() . '<input type="hidden" name="act" value="ai"><button class="btn ghost">AI に下書きを書かせる</button></form>';
     echo '</p></div>';
+    kb_paper_cards($s, $ds, $mdraft);
     kb_foot();
 }
 
@@ -539,6 +550,7 @@ function kb_page_data(): void
     if (is_file(kb_dir() . '/files/' . $d['id'] . '/original')) echo '<a class="btn gray sm" href="' . h(kb_u('dl', array('id' => $d['id']))) . '">元のファイル</a>';
     if (is_file(kb_dir() . '/files/' . $d['id'] . '/image')) echo '<a class="btn gray sm" href="' . h(kb_u('dl', array('id' => $d['id'], 'f' => 'image'))) . '">元の画像</a>';
     if ($peaks || $els) echo '<a class="btn gray sm" href="' . h(kb_u('csv', array('id' => $d['id']))) . '">表を CSV で</a>';
+    if ($series) echo '<a class="btn gray sm" href="' . h(kb_u('fig', array('ids' => $d['id'], 'size' => 'single', 'pk' => 10, 'dl' => 1))) . '">論文用の図（SVG）</a><a class="btn gray sm" href="' . h(kb_u('compare', array('ids' => $d['id']))) . '">ほかのデータと重ねる</a>';
     echo '<form method="post" action="' . h(kb_u('sample', array('id' => $s['id']))) . '" style="margin-left:auto" onsubmit="return confirm(\'このデータを消します。よろしいですか？\')">' . kb_csrf() . '<input type="hidden" name="act" value="delds"><input type="hidden" name="ds" value="' . (int)$d['id'] . '"><button class="btn gray sm">このデータを消す</button></form></div></div>';
 
     if (in_array($d['kind'], array('gcms', 'chrom'), true) && $peaks) {
@@ -640,7 +652,12 @@ function kb_page_csv(): void
 {
     $d = kb_dataset((int)($_GET['id'] ?? 0)); if (!$d) { http_response_code(404); return; }
     header('Content-Type: text/csv; charset=utf-8'); header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode(pathinfo($d['file_name'], PATHINFO_FILENAME) . '_table.csv'));
-    $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
+    $o = fopen('php://output', 'w'); kb_table_csv($o, $d); fclose($o);
+}
+/** データ1件の表（ピークか元素）を CSV で書く（BOM つき）。補足資料の zip でも使う。 */
+function kb_table_csv($o, array $d): void
+{
+    fwrite($o, "\xEF\xBB\xBF");
     if (in_array($d['kind'], array('gcms', 'chrom'), true)) {   // GC-MS と GC・HPLC はピークの表（GC・HPLC には化合物名の代わりに成分名・濃度が入る）
         fputcsv($o, array('#', '保持時間（分）', '開始', '終了', '面積', '高さ', '面積%', '化合物名', 'CAS', 'SI', '基準ピーク', '濃度', '単位', 'メモ'));
         $q = kb_db()->prepare('SELECT * FROM peaks WHERE dataset_id = ? ORDER BY rt'); $q->execute(array($d['id']));
@@ -651,7 +668,6 @@ function kb_page_csv(): void
         fputcsv($o, array()); fputcsv($o, array('エネルギー（keV）', '高さ', '線の候補'));
         $q = kb_db()->prepare('SELECT * FROM peaks WHERE dataset_id = ? ORDER BY energy'); $q->execute(array($d['id'])); foreach ($q as $p) fputcsv($o, array($p['energy'], $p['height'], $p['candidates']));
     }
-    fclose($o);
 }
 
 /** 化合物名・元素・試料名・依頼者・ファイル名で探す。 */
@@ -748,6 +764,7 @@ function kb_page_report(): void
         if ($keep) echo '<p class="mut" style="margin-top:6px">' . h(implode('　', array_map(fn($k, $v) => $k . '：' . $v, array_keys($keep), $keep))) . '</p>';
         echo '</div>';
     }
+    if (trim((string)($s['methods'] ?? '')) !== '') echo '<div class="card rep-block"><h2>実験方法</h2><p style="white-space:pre-wrap">' . h($s['methods']) . '</p></div>';
     echo '<div class="card rep-block"><h2>所見</h2><p style="white-space:pre-wrap">' . h($s['findings'] ?: '（未記入）') . '</p></div></div><script>document.title=' . json_encode('報告書_' . $s['no'], JSON_UNESCAPED_UNICODE) . '</script></body></html>';
 }
 
@@ -783,6 +800,10 @@ function kb_api_mcp(): void
         $res = array('gcms_peaks' => array_map(fn($p) => array('sample_no' => $p['no'], 'sample' => $p['sname'], 'rt' => (float)$p['rt'], 'area_pct' => $p['area_pct'], 'name' => $p['name'], 'si' => $p['si']), $r['peaks']),
             'eds_elements' => array_map(fn($e) => array('sample_no' => $e['no'], 'sample' => $e['sname'], 'mass_pct' => $e['mass_pct'], 'atom_pct' => $e['atom_pct']), $r['elements'] ?? array()),
             'samples' => array_map(fn($s) => array('id' => (int)$s['id'], 'no' => $s['no'], 'name' => $s['name'], 'status' => $s['status']), $r['samples']));
+    } elseif ($cmd === 'matrix') {
+        $m = kb_matrix((string)($a['kind'] ?? 'gcms'), (string)($a['value'] ?? 'area'), max(1, (int)($a['min'] ?? 1)), array());
+        $res = array('value' => $m['col'], 'datasets' => array_map(fn($d) => array('id' => (int)$d['id'], 'sample_no' => $d['no'], 'sample' => $d['name'], 'data' => $d['title'] ?: $d['file_name']), $m['datasets']),
+            'compounds' => array_map(fn($r) => array('name' => $r['name'], 'cas' => $r['cas'], 'values_by_dataset_id' => $r['v']), array_slice($m['rows'], 0, 300)), 'unnamed_peaks_skipped' => $m['unnamed']);
     } else { $out(400, array('ok' => false, 'error' => '知らない cmd です: ' . $cmd)); return; }
     $out(200, array('ok' => true, 'result' => $res));
 }
