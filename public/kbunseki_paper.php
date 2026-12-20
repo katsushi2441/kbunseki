@@ -348,7 +348,7 @@ function kb_methods_template(array $s): string
 {
     $dig = kb_sample_digest($s); $by = array();
     foreach ($dig['data'] as $d) $by[$d['kind']][] = $d;
-    $skip = array('ファイル', '元のデータファイル', 'メソッド', 'オペレーター', '試料名', '試料 ID', 'ピーク数', 'スキャン数', '保持時間の範囲', '画素数', 'スケールバー', '1画素の長さ', '元素の数', '定量した成分');
+    $skip = array('ファイル', '元のデータファイル', '測定日時', '撮影日', 'データ点', 'メソッド', 'オペレーター', '試料名', '試料 ID', 'ピーク数', 'スキャン数', '保持時間の範囲', '画素数', 'スケールバー', '1画素の長さ', '元素の数', '定量した成分');
     $out = array();
     foreach ($by as $kind => $list) {
         $out[] = '■ ' . $kind;
