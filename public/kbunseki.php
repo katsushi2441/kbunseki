@@ -641,10 +641,10 @@ function kb_page_csv(): void
     $d = kb_dataset((int)($_GET['id'] ?? 0)); if (!$d) { http_response_code(404); return; }
     header('Content-Type: text/csv; charset=utf-8'); header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode(pathinfo($d['file_name'], PATHINFO_FILENAME) . '_table.csv'));
     $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
-    if ($d['kind'] === 'gcms') {
-        fputcsv($o, array('#', '保持時間（分）', '開始', '終了', '面積', '高さ', '面積%', '化合物名', 'CAS', 'SI', '基準ピーク'));
+    if (in_array($d['kind'], array('gcms', 'chrom'), true)) {   // GC-MS と GC・HPLC はピークの表（GC・HPLC には化合物名の代わりに成分名・濃度が入る）
+        fputcsv($o, array('#', '保持時間（分）', '開始', '終了', '面積', '高さ', '面積%', '化合物名', 'CAS', 'SI', '基準ピーク', '濃度', '単位', 'メモ'));
         $q = kb_db()->prepare('SELECT * FROM peaks WHERE dataset_id = ? ORDER BY rt'); $q->execute(array($d['id']));
-        foreach ($q as $p) fputcsv($o, array($p['no'], $p['rt'], $p['rt_from'], $p['rt_to'], $p['area'], $p['height'], $p['area_pct'], $p['name'], $p['cas'], $p['si'], $p['base_peak']));
+        foreach ($q as $p) fputcsv($o, array($p['no'], $p['rt'], $p['rt_from'], $p['rt_to'], $p['area'], $p['height'], $p['area_pct'], $p['name'], $p['cas'], $p['si'], $p['base_peak'], $p['conc'], $p['unit'], $p['note']));
     } else {
         fputcsv($o, array('元素', '線', 'mass%', 'atom%'));
         $q = kb_db()->prepare('SELECT * FROM elements WHERE dataset_id = ?'); $q->execute(array($d['id'])); foreach ($q as $e) fputcsv($o, array($e['element'], $e['line'], $e['mass_pct'], $e['atom_pct']));
