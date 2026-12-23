@@ -293,7 +293,9 @@ function kb_foot(): void
 }
 function kb_csrf(): string { if (empty($_SESSION['kb_csrf'])) $_SESSION['kb_csrf'] = bin2hex(random_bytes(16)); return '<input type="hidden" name="csrf" value="' . h($_SESSION['kb_csrf']) . '">'; }
 function kb_csrf_ok(): bool { return isset($_SESSION['kb_csrf'], $_POST['csrf']) && hash_equals((string)$_SESSION['kb_csrf'], (string)$_POST['csrf']); }
-function kb_in(): bool { return KB_DEMO || !empty($_SESSION['kb_in']); }
+// ログインの印は、置いたフォルダと合言葉から作る（同じホストに複数置いても混ざらない・合言葉を変えると入り直し）
+function kb_fp(): string { return hash('sha256', __DIR__ . "\0" . (string)KB_PASS); }
+function kb_in(): bool { return KB_DEMO || (isset($_SESSION['kb_in']) && hash_equals(kb_fp(), (string)$_SESSION['kb_in'])); }
 function kb_status_tag(string $s): string { $i = array_search($s, KB_STATUSES, true); return '<span class="st s' . (int)$i . '">' . h($s) . '</span>'; }
 
 /** 小さな折れ線（一覧・報告書用）。SVG を返す。 */
@@ -351,7 +353,7 @@ function kb_meta_dl(array $m): string
 
 /* ================= 入口 ================= */
 if (PHP_SAPI !== 'cli' || getenv('KB_WEB_TEST')) {
-    session_name('kbunseki'); session_start();
+    session_name('kbunseki_' . substr(hash('sha256', __DIR__), 0, 12)); session_start();
     $p = (string)($_GET['p'] ?? '');
     if (($_GET['api'] ?? '') === 'mcp') { kb_api_mcp(); exit; }
     if ($p === 'login' || !kb_in()) { kb_page_login(); exit; }
@@ -381,7 +383,7 @@ function kb_page_login(): void
 {
     $err = '';
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-        if (KB_PASS !== '' && hash_equals((string)KB_PASS, (string)($_POST['pass'] ?? ''))) { session_regenerate_id(true); $_SESSION['kb_in'] = 1; header('Location: ' . kb_u()); return; }
+        if (KB_PASS !== '' && hash_equals((string)KB_PASS, (string)($_POST['pass'] ?? ''))) { session_regenerate_id(true); $_SESSION['kb_in'] = kb_fp(); header('Location: ' . kb_u()); return; }
         $err = KB_PASS === '' ? '合言葉（KB_PASS）が設定されていません。kbunseki_config.php に書いてください。' : '合言葉が違います。';
         usleep(600000);
     }
